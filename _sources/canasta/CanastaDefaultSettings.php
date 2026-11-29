@@ -224,6 +224,18 @@ $wgDebugLogGroups = [
 	'exec' => getenv( 'MW_LOG' ) . '/exec.log',
 ];
 
+# CirrusSearch runs regex searches (insource:/.../) as a Groovy script unless
+# the Wikimedia extra plugin is configured to serve them, and Elasticsearch
+# dropped Groovy in 6.0, so those searches fail with a misleading parse error.
+# Without the plugin, regex search is turned off and reports that it is
+# unavailable instead.
+$wgExtensionFunctions[] = static function () {
+	global $wgCirrusSearchEnableRegex, $wgCirrusSearchWikimediaExtraPlugin;
+	if ( !in_array( 'use', (array)( $wgCirrusSearchWikimediaExtraPlugin['regex'] ?? [] ), true ) ) {
+		$wgCirrusSearchEnableRegex = false;
+	}
+};
+
 # Include user defined CommonSettings.php file
 if ( file_exists( $canastaCommonSettingsFilePath ) ) {
 	require_once "$canastaCommonSettingsFilePath";
