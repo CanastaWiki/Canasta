@@ -3,7 +3,7 @@ FROM mirror.gcr.io/library/debian:12.15 AS debian
 LABEL org.opencontainers.image.source=https://github.com/CanastaWiki/Canasta
 
 ARG MW_VERSION=REL1_43
-ARG MW_CORE_VERSION=1.43.12
+ARG MW_CORE_VERSION=1.43.13
 
 ENV MW_VERSION=${MW_VERSION} \
 	MW_CORE_VERSION=${MW_CORE_VERSION} \
