@@ -66,3 +66,4 @@ Canasta version history:
 - 3.6.1 - November 24, 2026 - Update the OAuth, AntiSpoof, BetaFeatures and ExternalData extensions (#799); remove the unused `patches:` option (#793)
 - 3.6.2 - November 25, 2026 - Farm URL, purge host and cache directory fixes (#806); startup script fixes (#807); `canasta-base` composer baseline and version file (#808, #811); merge cruft removal (#809)
 - 3.6.3 - November 30, 2026 - Update to MediaWiki 1.43.13 (#827); RecommendedRevisions branch fixes for AWS, EmbedVideo and RottenLinks (#830); Debian security package refresh (#816, #817)
+- 3.6.4 - December 4, 2026 - Debian security package refresh (#843, #844)
