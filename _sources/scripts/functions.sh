@@ -90,6 +90,47 @@ get_wiki_ids() {
     fi
 }
 
+# Keep one background loop per wiki in wikis.yaml, following the file as it
+# changes while the container runs: a wiki added to it gets a loop, and a
+# removed wiki's loop is stopped (a batch it already started runs to the end).
+# Runs until the container stops.
+#
+# $1 is the function run in the background for each wiki, given its ID.
+# An empty list is ignored rather than stopping every loop: it is also what
+# reading a file caught mid-write returns.
+supervise_wiki_loops() {
+    local loop_fn="$1" running="" next wiki_id entry
+    while true; do
+        next=""
+        while IFS= read -r wiki_id; do
+            wiki_id="${wiki_id//[[:space:]]/}"
+            [ -n "$wiki_id" ] && next="$next $wiki_id"
+        done <<< "$(get_wiki_ids)"
+
+        if [ -n "$next" ]; then
+            # Stop the loops of wikis no longer listed, and keep the rest.
+            local kept=""
+            for entry in $running; do
+                if [[ " $next " == *" ${entry%=*} "* ]] && kill -0 "${entry#*=}" 2>/dev/null; then
+                    kept="$kept $entry"
+                else
+                    kill "${entry#*=}" 2>/dev/null
+                fi
+            done
+            running="$kept"
+
+            for wiki_id in $next; do
+                if [[ " $running " != *" $wiki_id="* ]]; then
+                    "$loop_fn" "$wiki_id" &
+                    running="$running $wiki_id=$!"
+                fi
+            done
+        fi
+
+        sleep "${WIKI_LIST_POLL_SECONDS:-10}"
+    done
+}
+
 get_wiki_urls() {
     # Get all wiki URLs (host[:port][/path]) from wikis.yaml
     # Returns one URL per line, or empty if wikis.yaml doesn't exist
