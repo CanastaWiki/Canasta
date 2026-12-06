@@ -14,6 +14,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPT = os.path.join(
     REPO_ROOT, "_sources", "scripts", "maintenance-scripts", "mw_job_runner.sh"
 )
+FUNCTIONS = os.path.join(REPO_ROOT, "_sources", "scripts", "functions.sh")
 
 
 def _php_calls(tmp_path, maxtime="60", maxjobs="", farm=False):
@@ -27,12 +28,18 @@ def _php_calls(tmp_path, maxtime="60", maxjobs="", farm=False):
         "MW_HOME": "/mw",
         "MW_VOLUME": str(tmp_path / "mediawiki"),
         "MW_JOB_RUNNER_PAUSE": "stop",
+        "WIKI_LIST_POLL_SECONDS": "stop",
         "MW_JOB_RUNNER_MAXTIME": maxtime,
         "MW_JOB_RUNNER_MAXJOBS": maxjobs,
         "MW_JOB_RUNNER_MEMORY_LIMIT": "512M",
         "MW_LOG": str(tmp_path),
         "CALLS": str(calls),
     })
+    with open(SCRIPT) as f:
+        text = f.read()
+    assert ". /functions.sh" in text
+    script = tmp_path / "mw_job_runner.sh"
+    script.write_text(text.replace(". /functions.sh", ". " + FUNCTIONS))
     wrapper = textwrap.dedent("""
         php() {
             [ "$1" = -r ] && { echo "main "; return; }
@@ -41,7 +48,7 @@ def _php_calls(tmp_path, maxtime="60", maxjobs="", farm=False):
         sleep() { [ "$1" = stop ] && exit 0; :; }
         export -f php sleep
         bash %s
-    """) % SCRIPT
+    """) % script
     result = subprocess.run(
         ["bash", "-c", wrapper], env=env, capture_output=True, text=True,
         timeout=30,
