@@ -74,8 +74,9 @@ $wgUseImageMagick = true;
 # File uploads enabled by default (Canasta is configured for uploads)
 $wgEnableUploads = true;
 
-# Disable pingback
-$wgPingback = false;
+# Send anonymous usage statistics to MediaWiki's pingback, as the web
+# installer does by default. Set it to false in a settings file to opt out.
+$wgPingback = true;
 
 # Use local files instead of Wikimedia Commons
 $wgUseInstantCommons = false;
