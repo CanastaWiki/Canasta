@@ -1,4 +1,4 @@
-FROM mirror.gcr.io/library/debian:13.7 AS debian
+FROM mirror.gcr.io/library/debian:13.8 AS debian
 
 LABEL org.opencontainers.image.source=https://github.com/CanastaWiki/Canasta
 
