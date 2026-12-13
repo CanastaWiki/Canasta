@@ -68,3 +68,4 @@ Canasta version history:
 - 3.6.3 - November 30, 2026 - Update to MediaWiki 1.43.13 (#827); RecommendedRevisions branch fixes for AWS, EmbedVideo and RottenLinks (#830); Debian security package refresh (#816, #817)
 - 3.6.4 - December 4, 2026 - Debian security package refresh (#843, #844)
 - 3.6.5 - December 9, 2026 - Debian security package refresh (#855, #856)
+- 3.6.6 - December 13, 2026 - Debian security package refresh (#867, #868); update EmbedVideo to 4.3.0 (#870)
