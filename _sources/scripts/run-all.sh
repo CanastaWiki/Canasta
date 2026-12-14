@@ -162,7 +162,7 @@ if [ -n "$MW_SECRET_KEY" ] || [ -e "$MW_VOLUME/config/LocalSettings.php" ] || [ 
       echo ""
       echo "========================================================================"
       echo "NOTE: Semantic MediaWiki was newly set up. You need to run rebuildData"
-      echo "to populate the SMW store. Use: canasta maintenance smw-rebuild"
+      echo "to populate the SMW store. Use: canasta maintenance extension SemanticMediaWiki:rebuildData"
       echo "========================================================================"
       echo ""
     fi
