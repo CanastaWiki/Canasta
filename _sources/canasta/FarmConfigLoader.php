@@ -248,7 +248,7 @@ $wgServer = "$scheme://$serverName";
 // the Host, so it must name this wiki's host rather than MW_SITE_SERVER's.
 // A value set in the global settings files is left alone.
 if ( isset( $wgInternalServer )
-	&& $wgInternalServer === preg_replace( '/^https:/', 'http:', getenv( 'MW_SITE_SERVER' ) ?: 'http://localhost' )
+	&& $wgInternalServer === preg_replace( '/^https:/', 'http:', getenv( 'MW_SITE_SERVER' ) ?: 'https://localhost' )
 ) {
 	$wgInternalServer = preg_replace( '/^https:/', 'http:', $wgServer );
 }
