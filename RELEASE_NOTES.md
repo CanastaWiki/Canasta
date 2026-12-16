@@ -70,3 +70,4 @@ Canasta version history:
 - 3.6.5 - December 9, 2026 - Debian security package refresh (#855, #856)
 - 3.6.6 - December 13, 2026 - Debian security package refresh (#867, #868); update EmbedVideo to 4.3.0 (#870)
 - 3.6.7 - December 16, 2026 - Update to MediaWiki 1.43.14 (#889); update the AntiSpoof, ApprovedRevs, Cargo, CheckUser, ExternalData, HTMLTags and OAuth extensions (#893, #899); SMW setup notice command (#880)
+- 5.0.0 - December 16, 2026 - Update to MediaWiki 1.47.1 on Debian 13.8 with PHP 8.4 (#795, #814, #835, #874, #888, #903); one version number with Canasta-CLI (#818); MediaWiki's default parser (#825); `$wgPingback` on by default (#854); job runner and transcoder following `wikis.yaml` (#852); settable Varnish and Redis addresses (#883); 1.47 extension and skin set (#842, #846, #858, #866, #872, #885, #892, #898)
