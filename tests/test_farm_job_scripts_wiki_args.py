@@ -14,6 +14,17 @@ REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPTS = os.path.join(REPO_ROOT, "_sources", "scripts", "maintenance-scripts")
 
 
+def _with_local_functions(tmp_path, script):
+    """A copy of the script that sources the repo's functions.sh."""
+    with open(os.path.join(SCRIPTS, script)) as f:
+        text = f.read()
+    assert ". /functions.sh" in text
+    copy = tmp_path / script
+    copy.write_text(text.replace(
+        ". /functions.sh", ". " + os.path.join(SCRIPTS, "..", "functions.sh")))
+    return copy
+
+
 @pytest.mark.parametrize("script", ["mw_job_runner.sh", "mw_transcoder.sh"])
 def test_each_wiki_runs_with_wiki_and_no_server(tmp_path, script):
     config = tmp_path / "mediawiki" / "config"
@@ -26,6 +37,7 @@ def test_each_wiki_runs_with_wiki_and_no_server(tmp_path, script):
         "MW_VOLUME": str(tmp_path / "mediawiki"),
         "MW_JOB_RUNNER_PAUSE": "stop",
         "MW_JOB_TRANSCODER_PAUSE": "stop",
+        "WIKI_LIST_POLL_SECONDS": "stop",
         "MW_JOB_RUNNER_MAXTIME": "60",
         "MW_JOB_RUNNER_MEMORY_LIMIT": "512M",
         "MW_LOG": str(tmp_path),
@@ -39,7 +51,7 @@ def test_each_wiki_runs_with_wiki_and_no_server(tmp_path, script):
         sleep() { [ "$1" = stop ] && exit 0; :; }
         export -f php sleep
         bash %s
-    """) % os.path.join(SCRIPTS, script)
+    """) % _with_local_functions(tmp_path, script)
     result = subprocess.run(
         ["bash", "-c", wrapper], env=env, capture_output=True, text=True,
         timeout=30,
