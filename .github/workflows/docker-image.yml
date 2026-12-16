@@ -6,9 +6,11 @@ concurrency: docker-image-${{ github.ref }}
 
 on:
   push:
-    # Only activate for `master` branch
+    # Only activate for the release branches
     branches:
       - master
+      # MediaWiki 1.43 maintenance (3.6.x); never publishes latest
+      - 1.43.x
 
   # Plus for any pull-requests
   pull_request:
@@ -270,6 +272,8 @@ jobs:
   # for pull-requests: <MW_VERSION>-<DATE>-<PR_NUMBER>, eg: 1.43.1-20260224-25
   # for `master` branch: latest + <MW_MAJOR>-latest + <MW_VERSION>-latest + <MW_VERSION>-<DATE>-<SHA>
   #   (plus <CANASTA_VERSION> when VERSION file changes)
+  # for `1.43.x` branch: <MW_MAJOR>-latest + <MW_VERSION>-latest + <MW_VERSION>-<DATE>-<SHA>
+  #   (plus <CANASTA_VERSION> when VERSION file changes, eg: 3.6.8)
   # <MW_VERSION> being parsed from Dockerfile
   push:
     needs: [build]
@@ -348,11 +352,19 @@ jobs:
           # Use Docker `latest` tag convention if it's a master branch build
           [ "$VERSION" == "master" ] && VERSION=latest
 
+          # The 1.43.x branch publishes the same tags as master except latest,
+          # which belongs to the newest release line.
+          RELEASE_BRANCH=false
+          [ "$VERSION" == "latest" ] && RELEASE_BRANCH=true
+          [ "$VERSION" == "1.43.x" ] && RELEASE_BRANCH=true
+
           # Compose REGISTRY_TAGS variable
           REGISTRY_TAGS=$IMAGE_ID:$VERSION
+          [ "$VERSION" == "1.43.x" ] && VERSION=$MEDIAWIKI_MAJOR_VERSION-latest && REGISTRY_TAGS=$IMAGE_ID:$VERSION
 
           # For master branch also supply extra tags: <MW_MAJOR>-latest, <MW_VERSION>-latest, <MW_VERSION>-<DATE>-<SHA>
-          [ "$VERSION" == "latest" ] && REGISTRY_TAGS=$REGISTRY_TAGS,$IMAGE_ID:$MEDIAWIKI_MAJOR_VERSION-latest,$IMAGE_ID:$MEDIAWIKI_VERSION-latest,$IMAGE_ID:$MEDIAWIKI_VERSION-$BDATE-$(git rev-parse --short HEAD)
+          [ "$VERSION" == "latest" ] && REGISTRY_TAGS=$REGISTRY_TAGS,$IMAGE_ID:$MEDIAWIKI_MAJOR_VERSION-latest
+          [ "$RELEASE_BRANCH" == "true" ] && REGISTRY_TAGS=$REGISTRY_TAGS,$IMAGE_ID:$MEDIAWIKI_VERSION-latest,$IMAGE_ID:$MEDIAWIKI_VERSION-$BDATE-$(git rev-parse --short HEAD)
 
           # Publish the immutable Canasta version tag (e.g., 3.6.0) only when
           # VERSION file changed anywhere in this push, so the tag is set once per
@@ -365,7 +377,7 @@ jobs:
             DIFF_BASE="$BEFORE_SHA"
           fi
           IS_RELEASE=false
-          if [ "$VERSION" == "latest" ] && git diff "$DIFF_BASE" HEAD --name-only | grep -q '^VERSION$'; then
+          if [ "$RELEASE_BRANCH" == "true" ] && git diff "$DIFF_BASE" HEAD --name-only | grep -q '^VERSION$'; then
             # The version tag is meant to be immutable. If it already exists in
             # the registry (e.g. this workflow was re-run, or a later master
             # push landed after the release), do not re-push it from a different
