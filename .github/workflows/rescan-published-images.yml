@@ -42,14 +42,28 @@ jobs:
       - name: Determine current tags
         id: tags
         run: |
+          # The current release of each supported line: the default branch,
+          # and the 1.43.x maintenance branch while it exists.
           CANASTA_VERSION=$(cat VERSION)
 
           if [[ ! "$CANASTA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Could not determine a valid published version tag."
             exit 1
           fi
+          VERSIONS=$CANASTA_VERSION
 
-          echo "version=$CANASTA_VERSION" >> "$GITHUB_OUTPUT"
+          if git fetch --quiet --depth=1 origin 1.43.x 2>/dev/null; then
+            MAINT_VERSION=$(git show FETCH_HEAD:VERSION)
+            if [[ ! "$MAINT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Could not determine a valid published version tag on 1.43.x."
+              exit 1
+            fi
+            if [ "$MAINT_VERSION" != "$CANASTA_VERSION" ]; then
+              VERSIONS="$VERSIONS $MAINT_VERSION"
+            fi
+          fi
+
+          echo "versions=$VERSIONS" >> "$GITHUB_OUTPUT"
 
       - name: Login to GitHub Container Registry
         env:
@@ -65,7 +79,7 @@ jobs:
       - name: Scan tags and prepare report
         id: scan
         env:
-          VERSION_TAG: ${{ steps.tags.outputs.version }}
+          VERSION_TAGS: ${{ steps.tags.outputs.versions }}
         run: |
           RESULT_DIR="$RUNNER_TEMP/trivy-results"
           mkdir -p "$RESULT_DIR"
@@ -183,7 +197,7 @@ jobs:
             fi
           }
 
-          for TAG in "$VERSION_TAG"; do
+          for TAG in $VERSION_TAGS; do
             INSPECT_ERROR="$RESULT_DIR/inspect-error"
             if ! MANIFEST=$(docker buildx imagetools inspect --raw "$IMAGE:$TAG" 2> "$INSPECT_ERROR"); then
               cat "$INSPECT_ERROR" >&2
