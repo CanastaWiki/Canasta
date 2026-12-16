@@ -45,7 +45,7 @@ if ( !$isConfigured ) {
 
 // Canasta default settings below
 
-$wgServer = getenv( 'MW_SITE_SERVER' ) ?: 'http://localhost';
+$wgServer = getenv( 'MW_SITE_SERVER' ) ?: 'https://localhost';
 
 ## The URL base path to the directory containing the wiki;
 ## defaults for all runtime URL paths are based off of this.
@@ -74,8 +74,9 @@ $wgUseImageMagick = true;
 # File uploads enabled by default (Canasta is configured for uploads)
 $wgEnableUploads = true;
 
-# Disable pingback
-$wgPingback = false;
+# Send anonymous usage statistics to MediaWiki's pingback, as the web
+# installer does by default. Set it to false in a settings file to opt out.
+$wgPingback = true;
 
 # Use local files instead of Wikimedia Commons
 $wgUseInstantCommons = false;
@@ -114,7 +115,7 @@ $smwgConfigFileDir = getenv( 'MW_VOLUME' ) . '/config/persistent';
 if ( isEnvTrue( 'CANASTA_ENABLE_REDIS' ) ) {
 	$wgObjectCaches['redis'] = [
 		'class' => \Wikimedia\ObjectCache\RedisBagOStuff::class,
-		'servers' => [ 'redis:6379' ],
+		'servers' => [ getenv( 'CANASTA_REDIS_SERVER' ) ?: 'redis:6379' ],
 	];
 	$wgMainCacheType = 'redis';
 } else {
@@ -127,7 +128,7 @@ $wgMemCachedServers = [];
 # objectcache, which would log every user out. The table is created at
 # container start (run-maintenance-scripts.sh) and by update.php.
 $wgObjectCaches['canasta-sessions'] = [
-	'class' => SqlBagOStuff::class,
+	'class' => \MediaWiki\ObjectCache\SqlBagOStuff::class,
 	'loggroup' => 'SQLBagOStuff',
 	'tableName' => 'canasta_sessions',
 ];
@@ -151,7 +152,7 @@ if ( $canastaEnableVarnish !== 'false' && $canastaEnableVarnish !== '0' ) {
 	$wgCdnServersNoPurge[] = '192.168.0.0/16'; // 192.168.0.0 – 192.168.255.255
 
 	# Configure Varnish cache purging
-	$wgCdnServers = [ 'varnish:80' ];
+	$wgCdnServers = [ getenv( 'CANASTA_VARNISH_SERVER' ) ?: 'varnish:80' ];
 	$wgInternalServer = preg_replace( '/^https:/', 'http:', $wgServer );
 }
 
@@ -303,5 +304,5 @@ $wgHooks['SiteNoticeAfter'][] = function ( &$siteNotice, Skin $skin ) {
 	}
 
 	$warningText = 'Please note that mailing does not currently work on this wiki, because Canasta requires <a href="https://www.mediawiki.org/wiki/Manual:$wgSMTP">$wgSMTP</a> to be set in order to send emails.';
-	$siteNotice .= Html::warningBox( '<span style="font-size: larger;">' . $warningText . '</span>' );
+	$siteNotice .= \MediaWiki\Html\Html::warningBox( '<span style="font-size: larger;">' . $warningText . '</span>' );
 };

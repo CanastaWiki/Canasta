@@ -1,5 +1,7 @@
 #!/bin/bash
 
+. /functions.sh
+
 RJ=$MW_HOME/maintenance/runJobs.php
 logfileName=mwjobrunner_log
 
@@ -18,43 +20,41 @@ echo "Starting job runner (in 10 seconds)..."
 # Wait 10 seconds after the server starts up to give other processes time to get started
 sleep 10
 
-# Check if wikis.yaml file exists
-if [ -f "$MW_VOLUME/config/wikis.yaml" ]; then
-    # Get all wiki ids from the YAML file using PHP. MediaWiki derives each
-    # wiki's server and paths from wikis.yaml, given --wiki.
-    wikis=$(php -r '$wikis = yaml_parse_file("'$MW_VOLUME/config/wikis.yaml'")["wikis"]; foreach ($wikis as $wiki) { echo $wiki["id"] . " "; }')
+# Run one wiki's jobs, forever
+run_wiki_jobs() {
+    local wiki_id="$1" logfileNow="" logFilePrev
+    echo "$wiki_id job runner started"
+    while true; do
+        logFilePrev="$logfileNow"
+        logfileNow="$MW_LOG/$logfileName"_$(date +%Y%m%d)
+        if [ -n "$logFilePrev" ] && [ "$logFilePrev" != "$logfileNow" ]; then
+            /rotatelogs-compress.sh "$logfileNow" "$logFilePrev" &
+        fi
 
-    for wiki_id in $wikis; do
-        echo "$wiki_id job runner started"
+        date >> "$logfileNow"
+        # Job types that need to be run ASAP no matter how many of them are in the queue
+        # Those jobs should be very "cheap" to run
+        php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="enotifNotify" --wiki="$wiki_id" >> "$logfileNow" 2>&1
+        sleep 1
+        php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="createPage" --wiki="$wiki_id" >> "$logfileNow" 2>&1
+        sleep 1
+        php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="refreshLinks" --wiki="$wiki_id" >> "$logfileNow" 2>&1
+        sleep 1
+        php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="htmlCacheUpdate" --maxjobs=500 --wiki="$wiki_id" >> "$logfileNow" 2>&1
+        sleep 1
+        # Everything else, limit the length of each batch
+        php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" "${general_limits[@]}" --wiki="$wiki_id" >> "$logfileNow" 2>&1
 
-        {
-            while true; do
-                logFilePrev="$logfileNow"
-                logfileNow="$MW_LOG/$logfileName"_$(date +%Y%m%d)
-                if [ -n "$logFilePrev" ] && [ "$logFilePrev" != "$logfileNow" ]; then
-                    /rotatelogs-compress.sh "$logfileNow" "$logFilePrev" &
-                fi
-
-                date >> "$logfileNow"
-                # Job types that need to be run ASAP no matter how many of them are in the queue
-                # Those jobs should be very "cheap" to run
-                php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="enotifNotify" --wiki="$wiki_id" >> "$logfileNow" 2>&1
-                sleep 1
-                php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="createPage" --wiki="$wiki_id" >> "$logfileNow" 2>&1
-                sleep 1
-                php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="refreshLinks" --wiki="$wiki_id" >> "$logfileNow" 2>&1
-                sleep 1
-                php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" --type="htmlCacheUpdate" --maxjobs=500 --wiki="$wiki_id" >> "$logfileNow" 2>&1
-                sleep 1
-                # Everything else, limit the length of each batch
-                php $RJ --memory-limit="$MW_JOB_RUNNER_MEMORY_LIMIT" "${general_limits[@]}" --wiki="$wiki_id" >> "$logfileNow" 2>&1
-
-                # Wait some seconds to let the CPU do other things, like handling web requests, etc
-                echo mwjobrunner waits for "$MW_JOB_RUNNER_PAUSE" seconds... >> "$logfileNow"
-                sleep "$MW_JOB_RUNNER_PAUSE"
-            done
-        } &
+        # Wait some seconds to let the CPU do other things, like handling web requests, etc
+        echo mwjobrunner waits for "$MW_JOB_RUNNER_PAUSE" seconds... >> "$logfileNow"
+        sleep "$MW_JOB_RUNNER_PAUSE"
     done
+}
+
+if [ -f "$MW_VOLUME/config/wikis.yaml" ]; then
+    # One loop per wiki, following wikis.yaml as wikis are added and removed.
+    # MediaWiki derives each wiki's server and paths from wikis.yaml, given --wiki.
+    supervise_wiki_loops run_wiki_jobs
 else
     # wikis.yaml file does not exist. Skip parsing and running specific wiki jobs.
     # Place your general (non-wiki-specific) job run commands here.
@@ -73,6 +73,3 @@ else
         sleep "$MW_JOB_RUNNER_PAUSE"
     done
 fi
-
-# Wait for all background jobs to finish
-wait

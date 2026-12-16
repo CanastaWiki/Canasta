@@ -1,7 +1,8 @@
 """Tests for the cache and session settings in CanastaDefaultSettings.php.
 
 The main cache is APCu unless CANASTA_ENABLE_REDIS is true, and sessions
-are stored in the canasta_sessions database table either way.
+are stored in the canasta_sessions database table either way. Varnish purges
+go to CANASTA_VARNISH_SERVER unless CANASTA_ENABLE_VARNISH turns them off.
 """
 
 import json
@@ -40,7 +41,8 @@ def settings(env):
         " 'redis' => $wgObjectCaches['redis'] ?? null,"
         " 'session' => $wgSessionCacheType]);"
     )
-    full_env = {k: v for k, v in os.environ.items() if k != "CANASTA_ENABLE_REDIS"}
+    full_env = {k: v for k, v in os.environ.items()
+                if k not in ("CANASTA_ENABLE_REDIS", "CANASTA_REDIS_SERVER")}
     full_env.update(env)
     result = subprocess.run(
         ["php", "-r", script], env=full_env, capture_output=True, text=True,
@@ -66,6 +68,55 @@ def test_redis_when_enabled(value):
     }
 
 
+def test_redis_server_can_be_set():
+    assert settings({"CANASTA_ENABLE_REDIS": "true",
+                     "CANASTA_REDIS_SERVER": "cache.example.com:6380"})["redis"] == {
+        "class": "Wikimedia\\ObjectCache\\RedisBagOStuff",
+        "servers": ["cache.example.com:6380"],
+    }
+
+
+def varnish_settings(env):
+    with open(SETTINGS) as f:
+        source = f.read()
+    start = source.index("# Varnish cache configuration")
+    end = source.index("\n}\n", start) + 3
+    script = (
+        "$wgServer = 'https://wiki.example.com';"
+        + source[start:end]
+        + "echo json_encode(['cdn' => $wgCdnServers ?? null,"
+        " 'internal' => $wgInternalServer ?? null]);"
+    )
+    full_env = {k: v for k, v in os.environ.items()
+                if k not in ("CANASTA_ENABLE_VARNISH", "CANASTA_VARNISH_SERVER")}
+    full_env.update(env)
+    result = subprocess.run(
+        ["php", "-r", script], env=full_env, capture_output=True, text=True,
+        check=True,
+    )
+    return json.loads(result.stdout)
+
+
+@pytest.mark.parametrize("env", [{}, {"CANASTA_ENABLE_VARNISH": "true"}])
+def test_varnish_by_default(env):
+    assert varnish_settings(env) == {
+        "cdn": ["varnish:80"], "internal": "http://wiki.example.com",
+    }
+
+
+def test_varnish_server_can_be_set():
+    assert varnish_settings({"CANASTA_VARNISH_SERVER": "cdn.example.com:6081"})["cdn"] == [
+        "cdn.example.com:6081"
+    ]
+
+
+@pytest.mark.parametrize("value", ["false", "0"])
+def test_varnish_turned_off(value):
+    assert varnish_settings({"CANASTA_ENABLE_VARNISH": value}) == {
+        "cdn": None, "internal": None,
+    }
+
+
 def run_cache_section(code):
     script = (
         "define('CACHE_DB', 'db'); define('CACHE_ACCEL', 'accel');"
@@ -85,7 +136,7 @@ def test_sessions_use_their_own_table():
     assert run_cache_section(
         "echo json_encode($wgObjectCaches['canasta-sessions']);"
     ) == {
-        "class": "SqlBagOStuff",
+        "class": "MediaWiki\\ObjectCache\\SqlBagOStuff",
         "loggroup": "SQLBagOStuff",
         "tableName": "canasta_sessions",
     }
