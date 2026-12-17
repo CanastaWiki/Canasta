@@ -75,7 +75,7 @@ RUN set -x; \
 	php-yaml \
 	php-ldap \
 	php-bcmath \
-	php-luasandbox \
+	liblua5.1-0 \
 	libapache2-mod-fcgid \
 	&& aptitude clean \
 	&& rm -rf /var/lib/apt/lists/*
@@ -110,6 +110,27 @@ RUN set -x; \
 	&& php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer \
 	&& rm /tmp/composer-setup.php \
 	&& composer self-update --2
+
+# LuaSandbox is built from source: Debian's package predates 4.2.0, which
+# fixes a heap memory disclosure (T446397) and adds table.move. Built from
+# base so it matches the image's PHP.
+FROM base AS luasandbox
+
+ARG LUASANDBOX_VERSION=4.2.1
+ARG LUASANDBOX_COMMIT=d966892dd3096f6f134299f62a615a181aab87d7
+
+# cd is used within a multi-command && chain
+# hadolint ignore=DL3003,DL3008
+RUN set -x; \
+	apt-get update \
+	&& apt-get install -y --no-install-recommends build-essential pkg-config php8.4-dev liblua5.1-0-dev \
+	&& git clone --depth 1 --branch "$LUASANDBOX_VERSION" https://github.com/wikimedia/mediawiki-php-luasandbox.git /tmp/luasandbox \
+	&& cd /tmp/luasandbox \
+	&& [ "$(git rev-parse HEAD)" = "$LUASANDBOX_COMMIT" ] \
+	&& phpize \
+	&& ./configure --with-luasandbox=lua5.1 \
+	&& make -j"$(nproc)" \
+	&& cp modules/luasandbox.so /luasandbox.so
 
 # Built from debian rather than base so the package refresh does not
 # invalidate the MediaWiki clone: only files are copied out of this stage, so
@@ -189,6 +210,12 @@ FROM base AS final
 
 COPY --from=source $MW_HOME $MW_HOME
 COPY --from=source $MW_ORIGIN_FILES $MW_ORIGIN_FILES
+COPY --from=luasandbox /luasandbox.so /tmp/luasandbox.so
+
+RUN set -x; \
+	mv /tmp/luasandbox.so "$(php -r 'echo ini_get("extension_dir");')/" \
+	&& echo 'extension=luasandbox.so' > /etc/php/8.4/mods-available/luasandbox.ini \
+	&& phpenmod luasandbox
 
 # Default values
 ENV MW_AUTOUPDATE=true \
