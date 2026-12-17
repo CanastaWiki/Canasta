@@ -70,3 +70,4 @@ Canasta version history:
 - 3.6.5 - December 9, 2026 - Debian security package refresh (#855, #856)
 - 3.6.6 - December 13, 2026 - Debian security package refresh (#867, #868); update EmbedVideo to 4.3.0 (#870)
 - 3.6.7 - December 16, 2026 - Update to MediaWiki 1.43.14 (#889); update the AntiSpoof, ApprovedRevs, Cargo, CheckUser, ExternalData, HTMLTags and OAuth extensions (#893, #899); SMW setup notice command (#880)
+- 3.6.8 - December 16, 2026 - LuaSandbox 4.2.1 (#908); update the PageExchange, PageForms, PluggableAuth and TemplateStylesExtender extensions (#912)
