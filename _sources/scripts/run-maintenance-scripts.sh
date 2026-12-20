@@ -92,10 +92,18 @@ waitdatabase() {
 # exist. Any other outcome, including a failed lookup or connection, lets the
 # update run.
 wiki_database_missing() {
-    local db_name db_host db_port output status
+    local db_name output status
     [ "$WG_DB_TYPE" = "mysql" ] || return 1
     db_name=$(php /getMediawikiSettings.php --variable=wgDBname --wiki="$1") || return 1
     [ -n "$db_name" ] || return 1
+    output=$(db_mysql -e 'SELECT 1' "$db_name" 2>&1)
+    status=$?
+    [ "$status" -ne 0 ] && [[ "$output" == *"ERROR 1049"* ]]
+}
+
+# Run the mysql client against the database server, passing on its arguments.
+db_mysql() {
+    local db_host db_port status
     db_host="$WG_DB_SERVER"
     db_port="${MYSQL_PORT:-3306}"
     if [[ "$db_host" == *:* ]]; then
@@ -103,10 +111,29 @@ wiki_database_missing() {
         db_host="${db_host%:*}"
     fi
     hide_secrets
-    output=$(mysql -h "$db_host" -P "$db_port" -u"$WG_DB_USER" -p"$WG_DB_PASSWORD" -e 'SELECT 1' "$db_name" 2>&1)
+    mysql -h "$db_host" -P "$db_port" -u"$WG_DB_USER" -p"$WG_DB_PASSWORD" "$@"
     status=$?
     show_secrets
-    [ "$status" -ne 0 ] && [[ "$output" == *"ERROR 1049"* ]]
+    return $status
+}
+
+# Whether Semantic MediaWiki's tables exist in a wiki's database: succeeds if
+# they do, returns 1 if they do not, and 2 if it cannot tell (no MySQL, or a
+# failed lookup). $1 is the wiki ID, or empty for a single wiki.
+# SMW keeps its setup state in the database from 7.0 on, so the tables are what
+# tells an existing SMW store from one update.php is about to create.
+wiki_smw_tables_exist() {
+    local db_name db_prefix count
+    [ "$WG_DB_TYPE" = "mysql" ] || return 2
+    db_name=$(php /getMediawikiSettings.php --variable=wgDBname ${1:+--wiki="$1"}) || return 2
+    [ -n "$db_name" ] || return 2
+    db_prefix=$(php /getMediawikiSettings.php --variable=wgDBprefix ${1:+--wiki="$1"}) || return 2
+    count=$(db_mysql -N -B -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${db_name//\'/\'\'}' AND table_name = '${db_prefix//\'/\'\'}smw_object_ids'" 2>/dev/null) || return 2
+    case "$count" in
+        0) return 1 ;;
+        1) return 0 ;;
+        *) return 2 ;;
+    esac
 }
 
 run_maintenance_script_if_needed () {
@@ -127,6 +154,13 @@ run_maintenance_script_if_needed () {
             return 0
         fi
 
+        # Only a wiki whose SMW tables are known to be absent can be newly set up.
+        local smw_absent_before=
+        if [ -n "$track_smw_setup" ]; then
+            wiki_smw_tables_exist "$update_wiki_id"
+            [ $? -eq 1 ] && smw_absent_before=1
+        fi
+
         i=3
         while [ -n "${!i}" ]
         do
@@ -143,6 +177,9 @@ run_maintenance_script_if_needed () {
             i=$((i+1))
         done
 
+        if [ -n "$smw_absent_before" ] && wiki_smw_tables_exist "$update_wiki_id"; then
+            SMW_NEWLY_SET_UP+=("$update_wiki_id")
+        fi
         echo >&2 "Successful updated: $2"
         mkdir -p "$(dirname "$fingerprint_file")"
         echo "$2" > "$fingerprint_file"
@@ -159,6 +196,11 @@ run_autoupdate () {
 
     rc=0
     update_wiki_id=
+    SMW_NEWLY_SET_UP=()
+    track_smw_setup=
+    if [ -f "$MW_HOME/extensions/SemanticMediaWiki/extension.json" ]; then
+        track_smw_setup=1
+    fi
     if [ -n "$wiki_ids" ]; then
         # Wiki farm: run update.php for each wiki
         echo >&2 "Wiki farm detected, running maintenance for all wikis..."
