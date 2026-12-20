@@ -107,24 +107,14 @@ fi
 
 echo "Checking for MediaWiki configuration..."
 if [ -n "$MW_SECRET_KEY" ] || [ -e "$MW_VOLUME/config/LocalSettings.php" ] || [ -e "$MW_VOLUME/config/CommonSettings.php" ]; then
-  # Snapshot which wikis have SMW set up before run_autoupdate, since
-  # update.php triggers setupStore.php via SMW hooks (creating .smw.json
-  # entries). We need to detect newly-setup wikis to notify the user.
-  SMW_JSON="$MW_VOLUME/config/persistent/.smw.json"
   if [ -f "$MW_HOME/extensions/SemanticMediaWiki/extension.json" ]; then
     mkdir -p "$MW_VOLUME/config/persistent"
     # Heal config/persistent ownership before run_autoupdate so setupStore.php
-    # (invoked by update.php) can write .smw.json. The make_dir_writable on the
-    # writable volume dirs runs later and in the background — too late for
-    # setupStore on this start. Scoped to just this directory to stay cheap.
+    # (invoked by update.php) can move a pre-7.0 .smw.json into the database.
+    # The make_dir_writable on the writable volume dirs runs later and in the
+    # background — too late for setupStore on this start. Scoped to just this
+    # directory to stay cheap.
     make_dir_writable "$MW_VOLUME/config/persistent"
-    SMW_WIKIS_BEFORE=""
-    if [ -f "$SMW_JSON" ]; then
-      SMW_WIKIS_BEFORE=$(php -r "
-        \$data = json_decode(file_get_contents('$SMW_JSON'), true) ?? [];
-        echo implode('\n', array_keys(\$data));
-      ")
-    fi
   fi
 
   # Run auto-update (LocalSettings.php/CommonSettings.php checks are for backward compatibility)
@@ -136,36 +126,20 @@ if [ -n "$MW_SECRET_KEY" ] || [ -e "$MW_VOLUME/config/LocalSettings.php" ] || [ 
   fi
   create_sessions_tables
 
-  # Notify if SMW was newly set up and needs rebuildData.
-  # setupStore.php (run by update.php hooks) creates tables but does not
-  # populate them — rebuildData.php is needed for Special:Browse etc.
-  # We don't run it automatically because it can take a very long time on
+  # Notify if update.php created Semantic MediaWiki's tables (run_autoupdate
+  # records the wikis in SMW_NEWLY_SET_UP). setupStore.php creates the tables
+  # but does not populate them — rebuildData.php is needed for Special:Browse
+  # etc. We don't run it automatically because it can take a very long time on
   # large wikis and users may need to run it in segments with custom options.
-  if [ -f "$MW_HOME/extensions/SemanticMediaWiki/extension.json" ]; then
-    smw_needs_rebuild=false
-    wiki_ids=$(get_wiki_ids)
-    if [ -n "$wiki_ids" ]; then
-      while IFS= read -r wiki_id; do
-        if [ -n "$wiki_id" ]; then
-          if ! echo "$SMW_WIKIS_BEFORE" | grep -qx "$wiki_id"; then
-            smw_needs_rebuild=true
-            break
-          fi
-        fi
-      done <<< "$wiki_ids"
-    else
-      if [ -z "$SMW_WIKIS_BEFORE" ] && [ -f "$SMW_JSON" ]; then
-        smw_needs_rebuild=true
-      fi
-    fi
-    if [ "$smw_needs_rebuild" = true ]; then
-      echo ""
-      echo "========================================================================"
-      echo "NOTE: Semantic MediaWiki was newly set up. You need to run rebuildData"
-      echo "to populate the SMW store. Use: canasta maintenance extension SemanticMediaWiki:rebuildData"
-      echo "========================================================================"
-      echo ""
-    fi
+  if [ "${#SMW_NEWLY_SET_UP[@]}" -gt 0 ]; then
+    smw_wikis="${SMW_NEWLY_SET_UP[*]}"
+    echo ""
+    echo "========================================================================"
+    echo "NOTE: Semantic MediaWiki was newly set up${smw_wikis:+ on: $smw_wikis}."
+    echo "You need to run rebuildData to populate the SMW store. Use:"
+    echo "canasta maintenance extension SemanticMediaWiki:rebuildData"
+    echo "========================================================================"
+    echo ""
   fi
 fi
 
