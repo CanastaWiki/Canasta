@@ -18,7 +18,6 @@ WG_DB_SERVER=$(get_mediawiki_db_var wgDBserver)
 WG_DB_USER=$(get_mediawiki_db_var wgDBuser)
 WG_DB_PASSWORD=$(get_mediawiki_db_var wgDBpassword)
 show_secrets
-VERSION_HASH=$(php /getMediawikiSettings.php --versions --format=md5)
 
 waitdatabase() {
     if [ -n "$db_started" ]; then
@@ -151,8 +150,57 @@ run_maintenance_script_if_needed () {
     fi
 }
 
+# The md5 of a getMediawikiSettings.php --versions --format=json result, which
+# is what --format=md5 gives, so one call yields both the fingerprint and the
+# extension list.
+versions_md5() {
+    printf '%s' "$1" | md5sum | cut -d' ' -f1
+}
+
+# Whether update.php should leave Semantic MediaWiki's table optimization to
+# optimize_smw_stores: SMW is loaded (update.php only accepts --skip-optimize
+# then), and it has optimizeStore.php (SMW 7.1 and later) to run it separately.
+# $1 is the wiki's getMediawikiSettings.php --versions --format=json result.
+smw_optimizes_separately() {
+    [[ "$1" == *'"SemanticMediaWiki":'* ]] &&
+        [ -f "$MW_HOME/extensions/SemanticMediaWiki/maintenance/optimizeStore.php" ]
+}
+
+# Run update.php for one wiki ($1, or empty for a single wiki) if its
+# fingerprint changed. A wiki whose update skipped SMW's table optimization and
+# succeeded is added to SMW_OPTIMIZE_WIKIS.
+run_wiki_update() {
+    local wiki_id="$1" fingerprint_name="$2" versions fingerprint update before after skip_optimize=
+    versions=$(php /getMediawikiSettings.php --versions --format=json ${wiki_id:+--wiki="$wiki_id"})
+    fingerprint="$MW_VERSION-$MW_CORE_VERSION-$MW_MAINTENANCE_UPDATE-$(versions_md5 "$versions")"
+    update="maintenance/update.php --quick${wiki_id:+ --wiki=$wiki_id}"
+    if smw_optimizes_separately "$versions"; then
+        skip_optimize=1
+        update="$update --skip-optimize"
+    fi
+    before=$(cat "$MW_VOLUME/config/persistent/$fingerprint_name.info" 2>/dev/null)
+    run_maintenance_script_if_needed "$fingerprint_name" "$fingerprint" "$update" || return $?
+    after=$(cat "$MW_VOLUME/config/persistent/$fingerprint_name.info" 2>/dev/null)
+    if [ -n "$skip_optimize" ] && [ "$after" = "$fingerprint" ] && [ "$before" != "$after" ]; then
+        SMW_OPTIMIZE_WIKIS+=("$wiki_id")
+    fi
+}
+
+# Run SMW's table optimization (ANALYZE and OPTIMIZE TABLE) for each wiki given
+# (an empty one is the single wiki). update.php skipped it so it would not keep
+# the wiki offline; this runs while the wiki serves requests.
+optimize_smw_stores() {
+    local wiki_id
+    for wiki_id in "$@"; do
+        echo >&2 "Optimizing Semantic MediaWiki tables${wiki_id:+ for wiki: $wiki_id}"
+        nice -n 20 runuser -c "php maintenance/run.php SemanticMediaWiki:optimizeStore${wiki_id:+ --wiki=$wiki_id}" -s /bin/bash "$WWW_USER" ||
+            echo >&2 "An error occurred when optimizing Semantic MediaWiki tables${wiki_id:+ for wiki: $wiki_id}"
+    done
+}
+
 run_autoupdate () {
     echo >&2 'Check for the need to run maintenance scripts'
+    SMW_OPTIMIZE_WIKIS=()
 
     # Get all wiki IDs (if wiki farm) or use empty string for single wiki
     wiki_ids=$(get_wiki_ids)
@@ -165,10 +213,8 @@ run_autoupdate () {
         while IFS= read -r wiki_id; do
             if [ -n "$wiki_id" ]; then
                 echo >&2 "Running maintenance/update.php for wiki: $wiki_id"
-                wiki_version_hash=$(php /getMediawikiSettings.php --versions --format=md5 --wiki="$wiki_id")
                 update_wiki_id=$wiki_id
-                run_maintenance_script_if_needed "maintenance_update_$wiki_id" "$MW_VERSION-$MW_CORE_VERSION-$MW_MAINTENANCE_UPDATE-$wiki_version_hash" \
-                    "maintenance/update.php --quick --wiki=$wiki_id" || {
+                run_wiki_update "$wiki_id" "maintenance_update_$wiki_id" || {
                         rc=$?
                         echo >&2 "An error occurred when auto-update script was running for wiki: $wiki_id"
                     }
@@ -177,8 +223,7 @@ run_autoupdate () {
         update_wiki_id=
     else
         # Single wiki (legacy mode)
-        run_maintenance_script_if_needed 'maintenance_update' "$MW_VERSION-$MW_CORE_VERSION-$MW_MAINTENANCE_UPDATE-$VERSION_HASH" \
-            'maintenance/update.php --quick' || {
+        run_wiki_update "" maintenance_update || {
                 rc=$?
                 echo >&2 "An error occurred when auto-update script was running"
                 return $rc
@@ -306,7 +351,6 @@ else
     WG_DB_USER=$(get_mediawiki_db_var wgDBuser)
     WG_DB_PASSWORD=$(get_mediawiki_db_var wgDBpassword)
     show_secrets
-    VERSION_HASH=$(php /getMediawikiSettings.php --versions --format=md5)
 
     run_maintenance_scripts
 fi

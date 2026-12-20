@@ -2,6 +2,7 @@
 not just the first wiki that FarmConfigLoader.php falls back to when no
 --wiki is given."""
 
+import hashlib
 import os
 import subprocess
 import textwrap
@@ -12,6 +13,7 @@ SCRIPTS = os.path.join(REPO_ROOT, "_sources", "scripts")
 
 # php stub: answers getMediawikiSettings.php --versions per wiki, keyed by the
 # --wiki argument ("default" when absent), and logs each call.
+# The fingerprint is the md5 of that --format=json answer.
 PHP_STUB = textwrap.dedent("""
     php() {
         local wiki="" arg
@@ -20,7 +22,7 @@ PHP_STUB = textwrap.dedent("""
         done
         echo "php $*" >> "$PHP_LOG"
         case " $* " in
-            *" --versions "*) echo "hash-${wiki:-default}" ;;
+            *" --versions "*) echo "versions-${wiki:-default}" ;;
         esac
     }
 """)
@@ -56,16 +58,20 @@ class TestAutoupdateHashPerWiki:
         }
         return _bash(script, tmp_path)
 
+    @staticmethod
+    def _md5(wiki):
+        return hashlib.md5(f"versions-{wiki}".encode()).hexdigest()
+
     def test_farm_fingerprints_use_each_wikis_own_hash(self, tmp_path):
         result = self._run(tmp_path, "alpha\nbeta\n")
         assert result.returncode == 0, result.stderr
-        assert "FINGERPRINT maintenance_update_alpha v-c-u-hash-alpha" in result.stdout
-        assert "FINGERPRINT maintenance_update_beta v-c-u-hash-beta" in result.stdout
+        assert f"FINGERPRINT maintenance_update_alpha v-c-u-{self._md5('alpha')}" in result.stdout
+        assert f"FINGERPRINT maintenance_update_beta v-c-u-{self._md5('beta')}" in result.stdout
 
     def test_single_wiki_uses_global_hash(self, tmp_path):
         result = self._run(tmp_path, "")
         assert result.returncode == 0, result.stderr
-        assert "FINGERPRINT maintenance_update v-c-u-hash-default" in result.stdout
+        assert f"FINGERPRINT maintenance_update v-c-u-{self._md5('default')}" in result.stdout
 
 
 class TestDockerGatewayMapsEveryWiki:

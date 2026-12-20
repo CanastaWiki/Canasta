@@ -174,6 +174,12 @@ if [ -e "$MW_VOLUME/config/wikis.yaml" ]; then
   config_subdir_wikis
 fi
 
+# run_autoupdate left SMW's table optimization out of update.php for these
+# wikis; run it now, alongside the wiki rather than before it starts.
+if [ "${#SMW_OPTIMIZE_WIKIS[@]}" -gt 0 ]; then
+  optimize_smw_stores "${SMW_OPTIMIZE_WIKIS[@]}" &
+fi
+
 echo "Starting services..."
 
 # Run maintenance scripts in background.
