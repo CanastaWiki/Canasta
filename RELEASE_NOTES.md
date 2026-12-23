@@ -76,3 +76,4 @@ Canasta version history:
 - 5.0.1 - December 16, 2026 - LuaSandbox 4.2.1 (#907); update the AntiSpoof, BootstrapComponents, DisplayTitle, Moderation, PageExchange, PageForms, SocialProfile and TemplateStylesExtender extensions (#911)
 - 5.0.2 - December 19, 2026 - Debian security package refresh with PHP 8.4.29 (#917, #918); update the CommentStreams, MobileFrontend, SemanticResultFormats, SimpleBatchUpload and SocialProfile extensions (#920)
 - 5.0.3 - December 21, 2026 - SMW startup setup report and table optimization fixes (#927, #929); update the SemanticMediaWiki (7.5.0: Parsoid support, security fixes), PageForms and SemanticScribunto extensions (#931)
+- 5.0.4 - December 23, 2026 - Update to MediaWiki 1.47.2 (#936)
