@@ -73,3 +73,4 @@ Canasta version history:
 - 3.6.8 - December 16, 2026 - LuaSandbox 4.2.1 (#908); update the PageExchange, PageForms, PluggableAuth and TemplateStylesExtender extensions (#912)
 - 3.6.9 - December 20, 2026 - Debian security package refresh with PHP 8.2.37 (#917, #918)
 - 3.6.10 - December 23, 2026 - Update to MediaWiki 1.43.15 (#937); update the Cargo extension (#939)
+- 3.6.11 - December 29, 2026 - Debian security package refresh (#945, #946)
